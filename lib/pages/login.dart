@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../forms.dart';
-import 'courses_page.dart';
 
-// Accounts are created in Supabase, so the app only has a login page.
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final bool register;
+
+  const LoginPage({super.key, this.register = false});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -15,20 +16,58 @@ class _LoginPageState extends State<LoginPage> {
   final formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  final _supabase = Supabase.instance.client;
+  bool _isLoading = false;
 
-  void submit() {
-    if (!formKey.currentState!.validate()) return;
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const CoursesPage()),
-    );
+  Future<void> _submit() async {
+    if (_isLoading || !formKey.currentState!.validate()) return;
+
+    setState(() => _isLoading = true);
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    try {
+      if (widget.register) {
+        final response = await _supabase.auth.signUp(
+          email: email,
+          password: password,
+        );
+        if (!mounted) return;
+        if (response.session == null) {
+          showMessage(
+            context,
+            'Check your email to confirm your account, then log in.',
+          );
+          Navigator.pop(context);
+        }
+      } else {
+        final response = await _supabase.auth.signInWithPassword(
+          email: email,
+          password: password,
+        );
+        if (mounted && response.session == null) {
+          showMessage(context, 'Could not log in.');
+        }
+      }
+    } on AuthException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } catch (e) {
+      if (mounted) showMessage(context, 'Could not connect. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Welcome')),
+      appBar: AppBar(title: Text(widget.register ? 'Register' : 'Welcome')),
       body: Form(
         key: formKey,
         child: ListView(
@@ -53,7 +92,24 @@ class _LoginPageState extends State<LoginPage> {
               validator: passwordField,
               isPassword: true,
             ),
-            ElevatedButton(onPressed: submit, child: const Text('Log in')),
+            ElevatedButton(
+              onPressed: _isLoading ? null : _submit,
+              child: _isLoading
+                  ? const CircularProgressIndicator()
+                  : Text(widget.register ? 'Register' : 'Log in'),
+            ),
+            if (!widget.register)
+              TextButton(
+                onPressed: _isLoading
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const LoginPage(register: true),
+                        ),
+                      ),
+                child: const Text('Register'),
+              ),
           ],
         ),
       ),

@@ -31,27 +31,28 @@ class _AddCoursePageState extends State<AddCoursePage> {
     }
   }
 
+  @override
+  void dispose() {
+    nameController.dispose();
+    codeController.dispose();
+    instructorController.dispose();
+    descriptionController.dispose();
+    super.dispose();
+  }
+
   void save() {
     if (!formKey.currentState!.validate()) return;
 
-    final course = widget.course;
-    if (course == null) {
-      Navigator.pop(
-        context,
-        Course(
-          name: nameController.text.trim(),
-          code: codeController.text.trim(),
-          instructor: instructorController.text.trim(),
-          description: descriptionController.text.trim(),
-        ),
-      );
-    } else {
-      course.name = nameController.text.trim();
-      course.code = codeController.text.trim();
-      course.instructor = instructorController.text.trim();
-      course.description = descriptionController.text.trim();
-      Navigator.pop(context);
-    }
+    Navigator.pop(
+      context,
+      Course(
+        id: widget.course?.id,
+        name: nameController.text.trim(),
+        code: codeController.text.trim(),
+        instructor: instructorController.text.trim(),
+        description: descriptionController.text.trim(),
+      ),
+    );
   }
 
   @override
