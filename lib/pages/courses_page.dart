@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../forms.dart';
 import '../models/course.dart';
 import 'add_course_page.dart';
+import 'ai_assistant_page.dart';
 import 'course_details_page.dart';
 import 'important_dates_page.dart';
 import 'login_page.dart';
@@ -205,6 +206,16 @@ class _CoursesPageState extends State<CoursesPage> {
       appBar: AppBar(
         title: const Text('My Courses'),
         actions: [
+          IconButton(
+            tooltip: 'AI Assistant',
+            icon: const Icon(Icons.auto_awesome),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AiAssistantPage(courses: _courses),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Important Dates',
             icon: const Icon(Icons.event),

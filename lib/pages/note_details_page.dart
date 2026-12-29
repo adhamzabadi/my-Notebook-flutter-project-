@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../ai_service.dart';
 import '../forms.dart';
 import '../models/course.dart';
 import '../models/note.dart';
@@ -56,7 +57,11 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
       ),
     );
     if (!mounted || edited == null) return;
+    await _saveNote(edited);
+  }
 
+  // Saves the note to Supabase and shows the saved version.
+  Future<void> _saveNote(Note edited) async {
     setState(() => _isLoading = true);
     try {
       final response = await _supabase
@@ -78,6 +83,54 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  // Asks the AI to summarize or organize the note, then shows the result
+  // for review. The note only changes if the user presses "Replace note".
+  Future<void> _askAi(String mode) async {
+    setState(() => _isLoading = true);
+    String result;
+    try {
+      result = await askAiAboutNote(_note.id!, mode);
+    } catch (e) {
+      if (mounted) {
+        showMessage(context, aiErrorMessage(e));
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+    if (!mounted) return;
+
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(mode == 'summarize' ? 'AI summary' : 'AI organized note'),
+        content: SingleChildScrollView(child: Text(result)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Replace note'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || replace != true) return;
+
+    await _saveNote(
+      Note(
+        id: _note.id,
+        courseId: _note.courseId,
+        title: _note.title,
+        content: result,
+        category: _note.category,
+        eventDate: _note.eventDate,
+      ),
+    );
   }
 
   Future<void> _deleteNote() async {
@@ -115,6 +168,16 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
         appBar: AppBar(
           title: Text(_note.categoryTitle),
           actions: [
+            PopupMenuButton<String>(
+              tooltip: 'AI',
+              icon: const Icon(Icons.auto_awesome),
+              enabled: !_isLoading,
+              onSelected: _askAi,
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'summarize', child: Text('Summarize')),
+                PopupMenuItem(value: 'organize', child: Text('Organize')),
+              ],
+            ),
             IconButton(
               icon: Icon(
                 _note.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
