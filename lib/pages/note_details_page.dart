@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -36,41 +34,11 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
   final _supabase = Supabase.instance.client;
   late Note _note;
   bool _isLoading = false;
-  bool _loadingImage = false;
-  Uint8List? _image;
 
   @override
   void initState() {
     super.initState();
     _note = widget.note;
-    _loadImage();
-  }
-
-  Future<void> _loadImage() async {
-    final path = _note.attachmentPath;
-    setState(() {
-      _image = null;
-      _loadingImage = path != null;
-    });
-    if (path == null) return;
-
-    try {
-      if (!ownsImage(path)) throw const StorageException('Invalid image path');
-      final image = await _supabase.storage
-          .from(noteImagesBucket)
-          .download(path);
-      if (mounted && _note.attachmentPath == path) {
-        setState(() => _image = image);
-      }
-    } catch (e) {
-      if (mounted && _note.attachmentPath == path) {
-        showMessage(context, 'Could not download the image.');
-      }
-    } finally {
-      if (mounted && _note.attachmentPath == path) {
-        setState(() => _loadingImage = false);
-      }
-    }
   }
 
   Future<void> _bookmark() async {
@@ -90,10 +58,7 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     if (!mounted || edited == null) return;
 
     setState(() => _isLoading = true);
-    final oldPath = _note.attachmentPath;
-    String? uploadedPath;
     try {
-      if (edited.image != null) uploadedPath = await uploadImage(edited.image!);
       final response = await _supabase
           .from('notes')
           .update({
@@ -101,36 +66,15 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
             'content': edited.content,
             'category': edited.category,
             'event_date': edited.eventDate?.toIso8601String().split('T').first,
-            'attachment_path': uploadedPath ?? edited.attachmentPath,
           })
           .eq('id', edited.id!)
           .select()
           .single();
 
-      final saved = Note.fromJson(response);
-      if (oldPath != null && oldPath != saved.attachmentPath) {
-        final removed = await removeImages([oldPath]);
-        if (mounted && !removed) {
-          showMessage(
-            context,
-            'Note saved, but the old image could not be removed.',
-          );
-        }
-      }
       if (!mounted) return;
-      setState(() => _note = saved);
-      if (oldPath != saved.attachmentPath) _loadImage();
+      setState(() => _note = Note.fromJson(response));
     } catch (e) {
-      if (e is PostgrestException && uploadedPath != null) {
-        await removeImages([uploadedPath]);
-      }
-      if (!mounted) return;
-      showMessage(
-        context,
-        edited.image != null && uploadedPath == null
-            ? 'Could not upload the image.'
-            : 'Could not save the note.',
-      );
+      if (mounted) showMessage(context, 'Could not save the note.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -144,28 +88,15 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     );
     if (!mounted || !confirmed) return;
 
-    final userId = _supabase.auth.currentUser?.id;
     setState(() => _isLoading = true);
     try {
-      final deleted = await _supabase
+      await _supabase
           .from('notes')
           .delete()
           .eq('id', _note.id!)
-          .select('attachment_path')
+          .select('id')
           .single();
-      final path = deleted['attachment_path'];
-      if (path != null) {
-        final removed = await removeImages([path]);
-        if (mounted && !removed) {
-          showMessage(
-            context,
-            'Note deleted, but the image could not be removed.',
-          );
-        }
-      }
-      if (mounted && _supabase.auth.currentUser?.id == userId) {
-        Navigator.pop(context);
-      }
+      if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) showMessage(context, 'Could not delete the note.');
     } finally {
@@ -215,22 +146,6 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
               Text('Event date: ${event.day}/${event.month}/${event.year}'),
             const Divider(height: 32),
             Text(_note.content, style: const TextStyle(fontSize: 16)),
-            if (_note.attachmentPath != null) ...[
-              const SizedBox(height: 16),
-              if (_loadingImage)
-                const Center(child: CircularProgressIndicator())
-              else if (_image == null)
-                TextButton(
-                  onPressed: _loadImage,
-                  child: const Text('Retry image download'),
-                )
-              else
-                Image.memory(
-                  _image!,
-                  errorBuilder: (context, error, stack) =>
-                      const Text('Could not display the image.'),
-                ),
-            ],
           ],
         ),
       ),

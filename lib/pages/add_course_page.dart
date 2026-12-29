@@ -48,49 +48,38 @@ class _AddCoursePageState extends State<AddCoursePage> {
         child: Form(
           key: _formKey,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextFormField(
                 initialValue: course?.name,
-                decoration: const InputDecoration(
-                  labelText: 'Course name',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Course name'),
                 validator: requiredField,
                 onSaved: (value) => _name = value!.trim(),
               ),
-              const SizedBox(height: 16),
               TextFormField(
                 initialValue: course?.code,
-                decoration: const InputDecoration(
-                  labelText: 'Course code',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Course code'),
                 validator: requiredField,
                 onSaved: (value) => _code = value!.trim(),
               ),
-              const SizedBox(height: 16),
               TextFormField(
                 initialValue: course?.instructor,
-                decoration: const InputDecoration(
-                  labelText: 'Instructor',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Instructor'),
                 validator: requiredField,
                 onSaved: (value) => _instructor = value!.trim(),
               ),
-              const SizedBox(height: 16),
               TextFormField(
                 initialValue: course?.description,
                 decoration: const InputDecoration(
                   labelText: 'Description (optional)',
-                  border: OutlineInputBorder(),
                 ),
                 maxLines: 3,
                 onSaved: (value) => _description = value!.trim(),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(onPressed: _submit, child: const Text('Save')),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: _submit,
+                child: Text(widget.course == null ? 'Add Course' : 'Save'),
+              ),
             ],
           ),
         ),

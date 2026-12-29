@@ -82,9 +82,7 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
     if (!mounted || note == null) return;
 
     setState(() => _isLoading = true);
-    String? path;
     try {
-      if (note.image != null) path = await uploadImage(note.image!);
       final response = await _supabase
           .from('notes')
           .insert({
@@ -93,7 +91,6 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
             'content': note.content,
             'category': note.category,
             'event_date': note.eventDate?.toIso8601String().split('T').first,
-            'attachment_path': path,
           })
           .select()
           .single();
@@ -101,14 +98,7 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
       if (!mounted) return;
       setState(() => widget.course.notes.add(Note.fromJson(response)));
     } catch (e) {
-      if (e is PostgrestException && path != null) await removeImages([path]);
-      if (!mounted) return;
-      showMessage(
-        context,
-        note.image != null && path == null
-            ? 'Could not upload the image.'
-            : 'Could not save the note.',
-      );
+      if (mounted) showMessage(context, 'Could not save the note.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -138,6 +128,9 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
         child: TextButton(onPressed: _loadNotes, child: Text('$_error Retry')),
       );
     }
+    if (widget.course.notes.isEmpty) {
+      return const Center(child: Text('No notes yet. Tap + to add one.'));
+    }
     final visibleNotes = widget.course.notes.where(_isVisible).toList();
     if (visibleNotes.isEmpty) {
       return const Center(child: Text('No notes found.'));
@@ -147,18 +140,20 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
       itemCount: visibleNotes.length,
       itemBuilder: (context, index) {
         final note = visibleNotes[index];
-        return Card(
-          child: ListTile(
-            leading: Icon(icons[note.category]),
-            title: Text(note.title),
-            subtitle: Text(note.categoryTitle),
-            onTap: () => _openNote(note),
-            trailing: IconButton(
-              icon: Icon(
-                note.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-              ),
-              onPressed: () => _bookmark(note),
+        return ListTile(
+          leading: Icon(icons[note.category]),
+          title: Text(note.title),
+          subtitle: Text(
+            '${note.categoryTitle}\n${note.content}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () => _openNote(note),
+          trailing: IconButton(
+            icon: Icon(
+              note.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
             ),
+            onPressed: () => _bookmark(note),
           ),
         );
       },
@@ -182,41 +177,35 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              if (course.description.isNotEmpty) Text(course.description),
-              const SizedBox(height: 12),
-              TextField(
-                onChanged: (value) =>
-                    setState(() => _searchText = value.trim().toLowerCase()),
-                decoration: const InputDecoration(
-                  hintText: 'Search notes',
-                  prefixIcon: Icon(Icons.search),
-                ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            if (course.description.isNotEmpty) Text(course.description),
+            TextField(
+              onChanged: (value) =>
+                  setState(() => _searchText = value.trim().toLowerCase()),
+              decoration: const InputDecoration(
+                hintText: 'Search notes',
+                prefixIcon: Icon(Icons.search),
               ),
-              DropdownButton<String>(
-                value: _selectedCategory,
-                isExpanded: true,
-                items: const [
-                  DropdownMenuItem<String>(
-                    value: null,
-                    child: Text('All types'),
-                  ),
-                  ...categoryItems,
-                ],
-                onChanged: (value) => setState(() => _selectedCategory = value),
-              ),
-              Expanded(child: _noteList()),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _addNote,
-                child: const Text('Add Note'),
-              ),
-            ],
-          ),
+            ),
+            DropdownButton<String>(
+              value: _selectedCategory,
+              isExpanded: true,
+              items: const [
+                DropdownMenuItem<String>(value: null, child: Text('All types')),
+                ...categoryItems,
+              ],
+              onChanged: (value) => setState(() => _selectedCategory = value),
+            ),
+            Expanded(child: _noteList()),
+          ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _isLoading ? null : _addNote,
+        child: const Icon(Icons.add),
       ),
     );
   }

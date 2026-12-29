@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../forms.dart';
 import '../models/course.dart';
@@ -21,8 +20,6 @@ class _AddNotePageState extends State<AddNotePage> {
   String _content = '';
   String _category = 'Lecture';
   DateTime? _eventDate;
-  String? _attachmentPath;
-  XFile? _image;
 
   @override
   void initState() {
@@ -31,16 +28,6 @@ class _AddNotePageState extends State<AddNotePage> {
     if (note != null) {
       _category = note.category;
       _eventDate = note.eventDate;
-      _attachmentPath = note.attachmentPath;
-    }
-  }
-
-  Future<void> _pickImage() async {
-    try {
-      final image = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (mounted && image != null) setState(() => _image = image);
-    } catch (e) {
-      if (mounted) showMessage(context, 'Could not select the image.');
     }
   }
 
@@ -73,15 +60,12 @@ class _AddNotePageState extends State<AddNotePage> {
         content: _content,
         category: _category,
         eventDate: _eventDate,
-        attachmentPath: _attachmentPath,
-        image: _image,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasImage = _image != null || _attachmentPath != null;
     final date = _eventDate;
     return Scaffold(
       appBar: AppBar(
@@ -92,42 +76,29 @@ class _AddNotePageState extends State<AddNotePage> {
         child: Form(
           key: _formKey,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               DropdownButtonFormField<String>(
                 initialValue: _category,
-                decoration: const InputDecoration(
-                  labelText: 'Type',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Type'),
                 items: categoryItems,
                 onChanged: (_) {},
                 validator: (value) =>
                     value == null ? 'Select a category' : null,
                 onSaved: (value) => _category = value!,
               ),
-              const SizedBox(height: 16),
               TextFormField(
                 initialValue: widget.note?.title,
-                decoration: const InputDecoration(
-                  labelText: 'Title',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Title'),
                 validator: requiredField,
                 onSaved: (value) => _title = value!.trim(),
               ),
-              const SizedBox(height: 16),
               TextFormField(
                 initialValue: widget.note?.content,
-                decoration: const InputDecoration(
-                  labelText: 'Content',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: const InputDecoration(labelText: 'Content'),
                 validator: requiredField,
                 maxLines: 6,
                 onSaved: (value) => _content = value!.trim(),
               ),
-              const SizedBox(height: 16),
               ListTile(
                 leading: const Icon(Icons.event),
                 title: Text(
@@ -143,26 +114,11 @@ class _AddNotePageState extends State<AddNotePage> {
                         onPressed: () => setState(() => _eventDate = null),
                       ),
               ),
-              ListTile(
-                leading: const Icon(Icons.image),
-                title: Text(
-                  hasImage ? 'Replace image' : 'Attach image (optional)',
-                ),
-                subtitle: _image == null ? null : Text(_image!.name),
-                onTap: _pickImage,
-                trailing: !hasImage
-                    ? null
-                    : IconButton(
-                        tooltip: 'Remove image',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() {
-                          _image = null;
-                          _attachmentPath = null;
-                        }),
-                      ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: _submit,
+                child: Text(widget.note == null ? 'Add Note' : 'Save'),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(onPressed: _submit, child: const Text('Save')),
             ],
           ),
         ),

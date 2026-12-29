@@ -1,5 +1,5 @@
 -- My Courses Notebook | Phase 2
--- Fresh Supabase project. Create the private note-attachments bucket in Storage.
+-- Fresh Supabase project.
 
 BEGIN;
 
@@ -21,8 +21,7 @@ CREATE TABLE public.notes (
     content text NOT NULL,
     category text NOT NULL,
     event_date date,
-    is_bookmarked boolean NOT NULL DEFAULT false,
-    attachment_path text
+    is_bookmarked boolean NOT NULL DEFAULT false
 );
 
 ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
@@ -54,29 +53,6 @@ WITH CHECK (
         WHERE c.id = notes.course_id
           AND c.user_id = (SELECT auth.uid())
     )
-);
-
-CREATE POLICY "Upload own note images 10ed3rp_0" ON storage.objects
-FOR INSERT TO authenticated
-WITH CHECK (
-    bucket_id = 'note-attachments'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
-);
-
-CREATE POLICY "Read own note images 10ed3rp_0" ON storage.objects
-FOR SELECT TO authenticated
-USING (
-    bucket_id = 'note-attachments'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
-    AND owner_id = (SELECT auth.uid()::text)
-);
-
-CREATE POLICY "Delete own note images 10ed3rp_0" ON storage.objects
-FOR DELETE TO authenticated
-USING (
-    bucket_id = 'note-attachments'
-    AND (storage.foldername(name))[1] = (SELECT auth.uid()::text)
-    AND owner_id = (SELECT auth.uid()::text)
 );
 
 COMMIT;

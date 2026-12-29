@@ -1,5 +1,3 @@
-import 'package:image_picker/image_picker.dart';
-
 class Note {
   final String? id;
   final String courseId;
@@ -8,8 +6,6 @@ class Note {
   final String content;
   final String category;
   final DateTime? eventDate;
-  final String? attachmentPath;
-  final XFile? image;
   bool isBookmarked;
 
   Note({
@@ -21,8 +17,6 @@ class Note {
     required this.category,
     this.eventDate,
     this.isBookmarked = false,
-    this.attachmentPath,
-    this.image,
   });
 
   String get categoryTitle {
@@ -52,7 +46,6 @@ class Note {
       category: categories[category.trim().toLowerCase()] ?? 'General',
       eventDate: DateTime.tryParse(json['event_date'] ?? ''),
       isBookmarked: json['is_bookmarked'] ?? false,
-      attachmentPath: json['attachment_path'],
     );
   }
 }

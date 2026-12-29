@@ -87,14 +87,12 @@ class _ImportantDatesPageState extends State<ImportantDatesPage> {
         final note = _notes[index];
         final course = _courses[index];
         final date = note.eventDate!;
-        return Card(
-          child: ListTile(
-            leading: const Icon(Icons.event),
-            title: Text(note.title),
-            subtitle: Text(course.name),
-            trailing: Text('${date.day}/${date.month}/${date.year}'),
-            onTap: () => _openNote(course, note),
-          ),
+        return ListTile(
+          leading: const Icon(Icons.event),
+          title: Text(note.title),
+          subtitle: Text(course.name),
+          trailing: Text('${date.day}/${date.month}/${date.year}'),
+          onTap: () => _openNote(course, note),
         );
       },
     );
