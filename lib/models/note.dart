@@ -1,63 +1,55 @@
-import 'package:flutter/material.dart';
-
-enum NoteType {
-  lecture('Lecture note', Icons.menu_book, 'Lecture'),
-  importantDate('Important date', Icons.event, 'Important Date'),
-  announcement('Announcement', Icons.campaign, 'Announcement'),
-  resource('Resource', Icons.link, 'Resource'),
-  general('General note', Icons.sticky_note_2, 'General');
-
-  final String label;
-  final IconData icon;
-  final String category;
-
-  const NoteType(this.label, this.icon, this.category);
-
-  static NoteType fromCategory(String category) {
-    final value = category.trim().toLowerCase();
-    if (value == 'important') return NoteType.importantDate;
-    for (final type in values) {
-      if (value == type.category.toLowerCase() ||
-          value == type.label.toLowerCase() ||
-          value == type.name.toLowerCase()) {
-        return type;
-      }
-    }
-    return NoteType.general;
-  }
-}
+import 'package:image_picker/image_picker.dart';
 
 class Note {
-  final String id;
+  final String? id;
   final String courseId;
   final DateTime? createdAt;
   final String title;
   final String content;
-  final NoteType type;
+  final String category;
   final DateTime? eventDate;
   final String? attachmentPath;
+  final XFile? image;
   bool isBookmarked;
 
   Note({
-    required this.id,
+    this.id,
     required this.courseId,
-    required this.createdAt,
+    this.createdAt,
     required this.title,
     required this.content,
-    required this.type,
+    required this.category,
     this.eventDate,
     this.isBookmarked = false,
     this.attachmentPath,
+    this.image,
   });
 
+  String get categoryTitle {
+    if (category == 'Lecture') return 'Lecture note';
+    if (category == 'General') return 'General note';
+    if (category == 'Important Date') return 'Important date';
+    return category;
+  }
+
   factory Note.fromJson(Map<String, dynamic> json) {
+    const categories = {
+      'lecture': 'Lecture',
+      'lecture note': 'Lecture',
+      'important': 'Important Date',
+      'importantdate': 'Important Date',
+      'important date': 'Important Date',
+      'announcement': 'Announcement',
+      'resource': 'Resource',
+    };
+    final String category = json['category'];
     return Note(
       id: json['id'],
       courseId: json['course_id'],
       createdAt: DateTime.tryParse(json['created_at'] ?? '')?.toLocal(),
       title: json['title'],
       content: json['content'],
-      type: NoteType.fromCategory(json['category']),
+      category: categories[category.trim().toLowerCase()] ?? 'General',
       eventDate: DateTime.tryParse(json['event_date'] ?? ''),
       isBookmarked: json['is_bookmarked'] ?? false,
       attachmentPath: json['attachment_path'],

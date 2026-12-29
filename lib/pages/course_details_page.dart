@@ -4,7 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../forms.dart';
 import '../models/course.dart';
 import '../models/note.dart';
-import '../widgets/note_card.dart';
 import 'add_note_page.dart';
 import 'note_details_page.dart';
 
@@ -21,9 +20,9 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
   final _supabase = Supabase.instance.client;
   bool _isLoading = true;
   String? _error;
-  String searchText = '';
-  NoteType? selectedType;
-  bool onlyBookmarked = false;
+  String _searchText = '';
+  String? _selectedCategory;
+  bool _onlyBookmarked = false;
 
   @override
   void initState() {
@@ -41,7 +40,7 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
           .from('notes')
           .select()
           .eq('course_id', widget.course.id!)
-          .order('created_at', ascending: true);
+          .order('created_at');
       if (!mounted) return;
       setState(() {
         widget.course.notes = response
@@ -64,32 +63,82 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
     if (mounted) setState(() => _isLoading = false);
   }
 
-  bool isVisible(Note note) {
-    final search = searchText.trim().toLowerCase();
+  bool _isVisible(Note note) {
     final text = '${note.title}\n${note.content}'.toLowerCase();
 
-    if (!text.contains(search)) return false;
-    if (selectedType != null && note.type != selectedType) return false;
-    if (onlyBookmarked && !note.isBookmarked) return false;
+    if (!text.contains(_searchText)) return false;
+    if (_selectedCategory != null && note.category != _selectedCategory) {
+      return false;
+    }
+    if (_onlyBookmarked && !note.isBookmarked) return false;
     return true;
   }
 
-  Future<void> openPage(Widget page) async {
+  Future<void> _addNote() async {
+    final note = await Navigator.push<Note>(
+      context,
+      MaterialPageRoute(builder: (_) => AddNotePage(course: widget.course)),
+    );
+    if (!mounted || note == null) return;
+
+    setState(() => _isLoading = true);
+    String? path;
+    try {
+      if (note.image != null) path = await uploadImage(note.image!);
+      final response = await _supabase
+          .from('notes')
+          .insert({
+            'course_id': note.courseId,
+            'title': note.title,
+            'content': note.content,
+            'category': note.category,
+            'event_date': note.eventDate?.toIso8601String().split('T').first,
+            'attachment_path': path,
+          })
+          .select()
+          .single();
+
+      if (!mounted) return;
+      setState(() => widget.course.notes.add(Note.fromJson(response)));
+    } catch (e) {
+      if (e is PostgrestException && path != null) await removeImages([path]);
+      if (!mounted) return;
+      showMessage(
+        context,
+        note.image != null && path == null
+            ? 'Could not upload the image.'
+            : 'Could not save the note.',
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _openNote(Note note) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => page),
+      MaterialPageRoute(
+        builder: (_) => NoteDetailsPage(course: widget.course, note: note),
+      ),
     );
     if (mounted) await _loadNotes();
   }
 
   Widget _noteList() {
+    const icons = {
+      'Lecture': Icons.menu_book,
+      'Important Date': Icons.event,
+      'Announcement': Icons.campaign,
+      'Resource': Icons.link,
+      'General': Icons.sticky_note_2,
+    };
     if (_isLoading) return const Center(child: CircularProgressIndicator());
     if (_error != null) {
       return Center(
         child: TextButton(onPressed: _loadNotes, child: Text('$_error Retry')),
       );
     }
-    final visibleNotes = widget.course.notes.where(isVisible).toList();
+    final visibleNotes = widget.course.notes.where(_isVisible).toList();
     if (visibleNotes.isEmpty) {
       return const Center(child: Text('No notes found.'));
     }
@@ -98,11 +147,19 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
       itemCount: visibleNotes.length,
       itemBuilder: (context, index) {
         final note = visibleNotes[index];
-        return NoteCard(
-          note: note,
-          onTap: () =>
-              openPage(NoteDetailsPage(course: widget.course, note: note)),
-          onBookmark: () => _bookmark(note),
+        return Card(
+          child: ListTile(
+            leading: Icon(icons[note.category]),
+            title: Text(note.title),
+            subtitle: Text(note.categoryTitle),
+            onTap: () => _openNote(note),
+            trailing: IconButton(
+              icon: Icon(
+                note.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+              ),
+              onPressed: () => _bookmark(note),
+            ),
+          ),
         );
       },
     );
@@ -118,8 +175,10 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
         actions: [
           IconButton(
             tooltip: 'Show bookmarked only',
-            icon: Icon(onlyBookmarked ? Icons.bookmark : Icons.bookmark_border),
-            onPressed: () => setState(() => onlyBookmarked = !onlyBookmarked),
+            icon: Icon(
+              _onlyBookmarked ? Icons.bookmark : Icons.bookmark_border,
+            ),
+            onPressed: () => setState(() => _onlyBookmarked = !_onlyBookmarked),
           ),
         ],
       ),
@@ -131,27 +190,28 @@ class _CourseDetailsPageState extends State<CourseDetailsPage> {
               if (course.description.isNotEmpty) Text(course.description),
               const SizedBox(height: 12),
               TextField(
-                onChanged: (value) => setState(() => searchText = value),
+                onChanged: (value) =>
+                    setState(() => _searchText = value.trim().toLowerCase()),
                 decoration: const InputDecoration(
                   hintText: 'Search notes',
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
-              DropdownButton<NoteType?>(
-                value: selectedType,
+              DropdownButton<String>(
+                value: _selectedCategory,
                 isExpanded: true,
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('All types')),
-                  for (final type in NoteType.values)
-                    DropdownMenuItem(value: type, child: Text(type.label)),
+                items: const [
+                  DropdownMenuItem<String>(
+                    value: null,
+                    child: Text('All types'),
+                  ),
+                  ...categoryItems,
                 ],
-                onChanged: (value) => setState(() => selectedType = value),
+                onChanged: (value) => setState(() => _selectedCategory = value),
               ),
               Expanded(child: _noteList()),
               ElevatedButton(
-                onPressed: _isLoading
-                    ? null
-                    : () => openPage(AddNotePage(course: course)),
+                onPressed: _isLoading ? null : _addNote,
                 child: const Text('Add Note'),
               ),
             ],

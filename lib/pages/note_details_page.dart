@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../attachments.dart';
 import '../forms.dart';
 import '../models/course.dart';
 import '../models/note.dart';
@@ -14,7 +13,7 @@ Future<void> toggleBookmark(BuildContext context, Note note) async {
     final response = await Supabase.instance.client
         .from('notes')
         .update({'is_bookmarked': !note.isBookmarked})
-        .eq('id', note.id)
+        .eq('id', note.id!)
         .select('is_bookmarked')
         .single();
     note.isBookmarked = response['is_bookmarked'];
@@ -57,7 +56,9 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
 
     try {
       if (!ownsImage(path)) throw const StorageException('Invalid image path');
-      final image = await noteImages.download(path);
+      final image = await _supabase.storage
+          .from(noteImagesBucket)
+          .download(path);
       if (mounted && _note.attachmentPath == path) {
         setState(() => _image = image);
       }
@@ -79,20 +80,63 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     if (mounted) setState(() => _isLoading = false);
   }
 
-  Future<void> onEdit() async {
+  Future<void> _editNote() async {
     final edited = await Navigator.push<Note>(
       context,
       MaterialPageRoute(
-        builder: (context) => AddNotePage(course: widget.course, note: _note),
+        builder: (_) => AddNotePage(course: widget.course, note: _note),
       ),
     );
     if (!mounted || edited == null) return;
-    final changedImage = edited.attachmentPath != _note.attachmentPath;
-    setState(() => _note = edited);
-    if (changedImage) await _loadImage();
+
+    setState(() => _isLoading = true);
+    final oldPath = _note.attachmentPath;
+    String? uploadedPath;
+    try {
+      if (edited.image != null) uploadedPath = await uploadImage(edited.image!);
+      final response = await _supabase
+          .from('notes')
+          .update({
+            'title': edited.title,
+            'content': edited.content,
+            'category': edited.category,
+            'event_date': edited.eventDate?.toIso8601String().split('T').first,
+            'attachment_path': uploadedPath ?? edited.attachmentPath,
+          })
+          .eq('id', edited.id!)
+          .select()
+          .single();
+
+      final saved = Note.fromJson(response);
+      if (oldPath != null && oldPath != saved.attachmentPath) {
+        final removed = await removeImages([oldPath]);
+        if (mounted && !removed) {
+          showMessage(
+            context,
+            'Note saved, but the old image could not be removed.',
+          );
+        }
+      }
+      if (!mounted) return;
+      setState(() => _note = saved);
+      if (oldPath != saved.attachmentPath) _loadImage();
+    } catch (e) {
+      if (e is PostgrestException && uploadedPath != null) {
+        await removeImages([uploadedPath]);
+      }
+      if (!mounted) return;
+      showMessage(
+        context,
+        edited.image != null && uploadedPath == null
+            ? 'Could not upload the image.'
+            : 'Could not save the note.',
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  Future<void> onDelete() async {
+  Future<void> _deleteNote() async {
     final confirmed = await confirmDelete(
       context,
       'Delete note?',
@@ -100,12 +144,13 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     );
     if (!mounted || !confirmed) return;
 
+    final userId = _supabase.auth.currentUser?.id;
     setState(() => _isLoading = true);
     try {
       final deleted = await _supabase
           .from('notes')
           .delete()
-          .eq('id', _note.id)
+          .eq('id', _note.id!)
           .select('attachment_path')
           .single();
       final path = deleted['attachment_path'];
@@ -118,7 +163,9 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
           );
         }
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted && _supabase.auth.currentUser?.id == userId) {
+        Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) showMessage(context, 'Could not delete the note.');
     } finally {
@@ -131,11 +178,11 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
     final created = _note.createdAt;
     final event = _note.eventDate;
 
-    return PopScope(
+    return Form(
       canPop: !_isLoading,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_note.type.label),
+          title: Text(_note.categoryTitle),
           actions: [
             IconButton(
               icon: Icon(
@@ -145,11 +192,11 @@ class _NoteDetailsPageState extends State<NoteDetailsPage> {
             ),
             IconButton(
               icon: const Icon(Icons.edit),
-              onPressed: _isLoading ? null : onEdit,
+              onPressed: _isLoading ? null : _editNote,
             ),
             IconButton(
               icon: const Icon(Icons.delete),
-              onPressed: _isLoading ? null : onDelete,
+              onPressed: _isLoading ? null : _deleteNote,
             ),
           ],
         ),

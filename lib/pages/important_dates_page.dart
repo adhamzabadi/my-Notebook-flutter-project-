@@ -15,7 +15,8 @@ class ImportantDatesPage extends StatefulWidget {
 
 class _ImportantDatesPageState extends State<ImportantDatesPage> {
   final _supabase = Supabase.instance.client;
-  List<({Course course, Note note})> _dates = [];
+  List<Note> _notes = [];
+  List<Course> _courses = [];
   bool _isLoading = true;
   String? _error;
 
@@ -33,21 +34,21 @@ class _ImportantDatesPageState extends State<ImportantDatesPage> {
     try {
       final response = await _supabase
           .from('notes')
-          .select('*, courses!inner(*)')
-          .eq('courses.user_id', _supabase.auth.currentUser!.id)
+          .select('*, courses(*)')
           .not('event_date', 'is', null)
-          .order('event_date', ascending: true);
+          .order('event_date');
 
       if (!mounted) return;
+      final notes = <Note>[];
+      final courses = <Course>[];
+      for (final row in response) {
+        if (row['courses'] == null) continue;
+        notes.add(Note.fromJson(row));
+        courses.add(Course.fromJson(row['courses']));
+      }
       setState(() {
-        _dates = response
-            .map(
-              (row) => (
-                course: Course.fromJson(row['courses']),
-                note: Note.fromJson(row),
-              ),
-            )
-            .toList();
+        _notes = notes;
+        _courses = courses;
       });
     } catch (e) {
       if (!mounted) return;
@@ -75,23 +76,24 @@ class _ImportantDatesPageState extends State<ImportantDatesPage> {
         child: TextButton(onPressed: _loadDates, child: Text('$_error Retry')),
       );
     }
-    if (_dates.isEmpty) {
+    if (_notes.isEmpty) {
       return const Center(child: Text('No important dates yet.'));
     }
 
     return ListView.builder(
       padding: const EdgeInsets.all(12),
-      itemCount: _dates.length,
+      itemCount: _notes.length,
       itemBuilder: (context, index) {
-        final entry = _dates[index];
-        final date = entry.note.eventDate!;
+        final note = _notes[index];
+        final course = _courses[index];
+        final date = note.eventDate!;
         return Card(
           child: ListTile(
             leading: const Icon(Icons.event),
-            title: Text(entry.note.title),
-            subtitle: Text(entry.course.name),
+            title: Text(note.title),
+            subtitle: Text(course.name),
             trailing: Text('${date.day}/${date.month}/${date.year}'),
-            onTap: () => _openNote(entry.course, entry.note),
+            onTap: () => _openNote(course, note),
           ),
         );
       },

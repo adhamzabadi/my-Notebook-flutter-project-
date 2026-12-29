@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../attachments.dart';
 import '../forms.dart';
 import '../models/course.dart';
-import '../widgets/course_card.dart';
 import 'add_course_page.dart';
 import 'course_details_page.dart';
 import 'important_dates_page.dart';
-import 'profile_page.dart';
 
 class CoursesPage extends StatefulWidget {
   const CoursesPage({super.key});
@@ -29,6 +26,43 @@ class _CoursesPageState extends State<CoursesPage> {
     _loadCourses();
   }
 
+  Future<void> _showProfile() async {
+    final logout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Profile'),
+        content: ListTile(
+          leading: const Icon(Icons.email),
+          title: Text(_supabase.auth.currentUser?.email ?? ''),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Close'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && logout == true) await _logout();
+  }
+
+  Future<void> _logout() async {
+    setState(() => _isLoading = true);
+    try {
+      await _supabase.auth.signOut();
+    } catch (e) {
+      if (mounted && _supabase.auth.currentSession != null) {
+        showMessage(context, 'Could not log out. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   Future<void> _loadCourses() async {
     setState(() {
       _isLoading = true;
@@ -39,20 +73,31 @@ class _CoursesPageState extends State<CoursesPage> {
       final response = await _supabase
           .from('courses')
           .select()
-          .eq('user_id', _supabase.auth.currentUser!.id)
-          .order('created_at', ascending: true);
+          .order('created_at');
 
       if (!mounted) return;
       setState(() {
         _courses = response.map((json) => Course.fromJson(json)).toList();
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _supabase.auth.currentSession == null) return;
+      if (e is PostgrestException &&
+          (e.code == '401' || e.code == 'PGRST301' || e.code == 'PGRST303')) {
+        await _logout();
+        return;
+      }
       setState(() => _error = 'Could not load courses.');
       showMessage(context, _error!);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _openCourse(Course course) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => CourseDetailsPage(course: course)),
+    );
   }
 
   Future<void> _addCourse([Course? original]) async {
@@ -71,7 +116,7 @@ class _CoursesPageState extends State<CoursesPage> {
         'description': course.description.isEmpty ? null : course.description,
       };
       if (course.id == null) {
-        await _supabase.from('courses').insert(data);
+        await _supabase.from('courses').insert(data).select('id').single();
       } else {
         await _supabase
             .from('courses')
@@ -109,9 +154,11 @@ class _CoursesPageState extends State<CoursesPage> {
           .eq('id', course.id!)
           .select('id')
           .single();
-      final removed = await removeImages(
-        images.map((row) => row['attachment_path'] as String).toList(),
-      );
+      final paths = <String>[];
+      for (final image in images) {
+        paths.add(image['attachment_path']);
+      }
+      final removed = await removeImages(paths);
       if (!mounted) return;
       if (!removed) {
         showMessage(
@@ -125,10 +172,6 @@ class _CoursesPageState extends State<CoursesPage> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  void openPage(Widget page) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   Widget _courseList() {
@@ -147,11 +190,25 @@ class _CoursesPageState extends State<CoursesPage> {
       itemCount: _courses.length,
       itemBuilder: (context, index) {
         final course = _courses[index];
-        return CourseCard(
-          course: course,
-          onTap: () => openPage(CourseDetailsPage(course: course)),
-          onEdit: () => _addCourse(course),
-          onDelete: () => _deleteCourse(course),
+        return Card(
+          child: ListTile(
+            title: Text(course.name),
+            subtitle: Text('${course.code} • ${course.instructor}'),
+            onTap: () => _openCourse(course),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => _addCourse(course),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete),
+                  onPressed: () => _deleteCourse(course),
+                ),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -166,12 +223,15 @@ class _CoursesPageState extends State<CoursesPage> {
           IconButton(
             tooltip: 'Important Dates',
             icon: const Icon(Icons.event),
-            onPressed: () => openPage(const ImportantDatesPage()),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ImportantDatesPage()),
+            ),
           ),
           IconButton(
             tooltip: 'Profile',
             icon: const Icon(Icons.person),
-            onPressed: () => openPage(const ProfilePage()),
+            onPressed: _showProfile,
           ),
         ],
       ),

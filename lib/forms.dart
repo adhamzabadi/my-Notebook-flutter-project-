@@ -1,4 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+const categoryItems = <DropdownMenuItem<String>>[
+  DropdownMenuItem(value: 'Lecture', child: Text('Lecture note')),
+  DropdownMenuItem(value: 'Important Date', child: Text('Important date')),
+  DropdownMenuItem(value: 'Announcement', child: Text('Announcement')),
+  DropdownMenuItem(value: 'Resource', child: Text('Resource')),
+  DropdownMenuItem(value: 'General', child: Text('General note')),
+];
 
 void showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -34,49 +44,34 @@ String? requiredField(String? value) {
   return null;
 }
 
-final emailRegex = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
+const noteImagesBucket = 'note-attachments';
 
-String? emailField(String? value) {
-  final email = value?.trim() ?? '';
-  if (!emailRegex.hasMatch(email)) return 'Enter a valid email';
-  return null;
+Future<String> uploadImage(XFile image) async {
+  final supabase = Supabase.instance.client;
+  final userId = supabase.auth.currentUser!.id;
+  final extension = image.name.split('.').last.toLowerCase();
+  final path = '$userId/${DateTime.now().microsecondsSinceEpoch}.$extension';
+  final bytes = await image.readAsBytes();
+  await supabase.storage.from(noteImagesBucket).uploadBinary(path, bytes);
+  return path;
 }
 
-String? passwordField(String? value) {
-  if (value == null || value.length < 6) return 'At least 6 characters';
-  return null;
+bool ownsImage(String path) {
+  final userId = Supabase.instance.client.auth.currentUser?.id;
+  return userId != null &&
+      path.startsWith('$userId/') &&
+      path.split('/').length == 2;
 }
 
-class AppTextField extends StatelessWidget {
-  final TextEditingController controller;
-  final String label;
-  final String? Function(String?)? validator;
-  final int maxLines;
-  final bool isPassword;
+Future<bool> removeImages(List<String> paths) async {
+  if (paths.isEmpty) return true;
+  if (!paths.every(ownsImage)) return false;
 
-  const AppTextField({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.validator,
-    this.maxLines = 1,
-    this.isPassword = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: TextFormField(
-        controller: controller,
-        validator: validator,
-        maxLines: maxLines,
-        obscureText: isPassword,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
-        ),
-      ),
-    );
+  try {
+    final storage = Supabase.instance.client.storage.from(noteImagesBucket);
+    final removed = await storage.remove(paths);
+    return removed.length == paths.length;
+  } catch (e) {
+    return false;
   }
 }
